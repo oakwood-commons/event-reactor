@@ -22,6 +22,9 @@ bundle:
     - name: exec
       kind: provider
       version: ">=0.7.1"
+    - name: git
+      kind: provider
+      version: ">=0.4.1"
     - name: metadata
       kind: provider
       version: ">=0.3.0"
@@ -43,6 +46,76 @@ spec:
             inputs:
               value:
                 expr: '"dist/er" + (_.runtimeInfo.os == "windows" ? ".exe" : "")'
+
+    buildDate:
+      description: RFC3339 build timestamp
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value: ""
+      transform:
+        with:
+          - provider: go-template
+            inputs:
+              template: '{{ now | date "2006-01-02T15:04:05Z07:00" }}'
+
+    buildCommit:
+      description: Current Git HEAD commit SHA
+      type: string
+      resolve:
+        with:
+          - provider: git
+            inputs:
+              operation: log
+              path: .
+            continueOnError: true
+          - provider: static
+            inputs:
+              value: none
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'type(__self) == string ? __self : (__self.success && string(__self.output).trim() != "" ? string(__self.output).trim().split("\n")[0].split(" ")[0] : "none")'
+
+    buildVersion:
+      description: Latest reachable Git tag or dev when untagged
+      type: string
+      resolve:
+        with:
+          - provider: exec
+            inputs:
+              command: git
+              args:
+                - describe
+                - --abbrev=0
+                - --tags
+              failOnError: true
+            continueOnError: true
+          - provider: static
+            inputs:
+              value: dev
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'type(__self) == string ? __self : (string(__self.stdout).trim() != "" ? string(__self.stdout).trim() : "dev")'
+
+    ldflags:
+      description: Go linker flags injecting build version, commit, and timestamp
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: >-
+                  "-s -w"
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.BuildTime=" + _.buildDate
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.BuildVersion=" + _.buildVersion
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.Commit=" + _.buildCommit
 
   workflow:
     env:
@@ -77,19 +150,11 @@ spec:
         explicit: true
         dependsOn:
           - ensure-dist-dir
-        sources:
-          - "**/*.go"
-          - "go.mod"
-          - "go.sum"
-        generates:
-          - "dist/er{,.exe}"
-        fingerprint:
-          scope: files
         provider: exec
         inputs:
           command: go
           args:
-            expr: '["build", "-ldflags", "-s -w", "-o", _.binaryPath, "./cmd/er"]'
+            expr: '["build", "-ldflags", _.ldflags, "-o", _.binaryPath, "./cmd/er"]'
           echo: true
 
       build:

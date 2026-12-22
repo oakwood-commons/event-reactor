@@ -44,7 +44,7 @@ scafctl validate -f actions.yaml
 - `pkg/mcp/`: Model Context Protocol (MCP) server over stdio JSON-RPC.
 - `pkg/message/`: Canonical `Event` model and normalization.
 - `pkg/observability/`: Structured `slog` logger factory.
-- `pkg/params/version/`: Build version metadata injected via `-ldflags` in release and container builds.
+- `pkg/params/version/`: Build version metadata injected via `-ldflags`.
 - `pkg/ratelimit/`: Token-bucket rate limiter.
 - `pkg/reactor/`: `Provider` interface, registry, input resolution, and built-in providers (`echo`, `http`, `exec`, `log`).
 - `pkg/reload/`: `fsnotify` configuration hot-reload watcher.

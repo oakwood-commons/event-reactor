@@ -14,4 +14,3 @@ API endpoints are **thin handlers** -- they validate input, call domain packages
 - Validate request inputs before processing
 - Return structured error responses
 - Always add new endpoints to API tests
-- Use `IOStreams` from `pkg/cli/` for any CLI-facing output, not bare `fmt.Fprintf`

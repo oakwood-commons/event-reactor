@@ -25,7 +25,7 @@ Full documentation: <https://oakwood-commons.github.io/event-reactor/>
 
 ```bash
 # Build
-task build
+scafctl run action build
 
 # Run server
 dist/er run server --config config.yaml
@@ -206,12 +206,17 @@ Event Source --> Listener --> Adapter --> Matcher (CEL) --> Reactor
 
 ## Development
 
+Repository tasks are defined in root [`actions.yaml`](actions.yaml) and run via [scafctl](https://github.com/oakwood-commons/scafctl):
+
 ```bash
-task build          # Build binary to dist/
-task test           # Run tests
-task lint           # golangci-lint
-task vet            # go vet
-task coverage       # Coverage report
+scafctl run action build         # Compile packages and build dist/er
+scafctl run action test          # Run unit tests with -race
+scafctl run action test-cover    # Coverage report in cover/cover.out
+scafctl run action format-check  # Check gofmt -s formatting
+scafctl run action lint          # Run golangci-lint
+scafctl run action bench         # Run benchmarks
+scafctl run action clean         # Remove build and coverage artifacts
+scafctl run action ci            # Full local CI gate
 ```
 
 ## Deployment

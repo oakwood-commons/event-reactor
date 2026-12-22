@@ -1,0 +1,526 @@
+apiVersion: scafctl.io/v1
+kind: Solution
+
+metadata:
+  name: event-reactor-actions
+  version: 1.0.0
+  displayName: event-reactor Actions
+  description: Build, format, lint, test, benchmark, documentation, and clean actions for event-reactor.
+  category: developer-tools
+  tags:
+    - ci
+    - build
+    - lint
+    - test
+    - cli
+
+bundle:
+  plugins:
+    - name: directory
+      kind: provider
+      version: ">=0.2.1"
+    - name: exec
+      kind: provider
+      version: ">=0.7.1"
+    - name: git
+      kind: provider
+      version: ">=0.4.1"
+    - name: metadata
+      kind: provider
+      version: ">=0.3.0"
+
+spec:
+  resolvers:
+    runtimeInfo:
+      description: Host platform metadata
+      resolve:
+        with:
+          - provider: metadata
+
+    binaryPath:
+      description: Platform-aware CLI binary output path (.exe on Windows)
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: '"dist/er" + (_.runtimeInfo.os == "windows" ? ".exe" : "")'
+
+    buildDate:
+      description: RFC3339 build timestamp
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value: ""
+      transform:
+        with:
+          - provider: go-template
+            inputs:
+              template: '{{ now | date "2006-01-02T15:04:05Z07:00" }}'
+
+    buildCommit:
+      description: Current Git HEAD commit SHA
+      type: string
+      resolve:
+        with:
+          - provider: git
+            inputs:
+              operation: log
+              path: .
+            continueOnError: true
+          - provider: static
+            inputs:
+              value: none
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'type(__self) == string ? __self : (__self.success && string(__self.output).trim() != "" ? string(__self.output).trim().split("\n")[0].split(" ")[0] : "none")'
+
+    buildVersion:
+      description: Latest reachable Git tag or dev when untagged
+      type: string
+      resolve:
+        with:
+          - provider: exec
+            inputs:
+              command: git
+              args:
+                - describe
+                - --abbrev=0
+                - --tags
+              failOnError: true
+            continueOnError: true
+          - provider: static
+            inputs:
+              value: dev
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'type(__self) == string ? __self : (string(__self.stdout).trim() != "" ? string(__self.stdout).trim() : "dev")'
+
+    ldflags:
+      description: Go linker flags injecting build version, commit, and timestamp
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: >-
+                  "-s -w"
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.BuildTime=" + _.buildDate
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.BuildVersion=" + _.buildVersion
+                  + " -X github.com/oakwood-commons/event-reactor/pkg/params/version.Commit=" + _.buildCommit
+
+  workflow:
+    env:
+      CGO_ENABLED: "0"
+    actions:
+      ensure-dist-dir:
+        description: Ensure the dist directory exists
+        explicit: true
+        internal: true
+        when:
+          expr: '!filepath.exists("dist")'
+        provider: directory
+        inputs:
+          operation: mkdir
+          path: dist
+          createDirs: true
+
+      ensure-cover-dir:
+        description: Ensure the cover directory exists
+        explicit: true
+        internal: true
+        when:
+          expr: '!filepath.exists("cover")'
+        provider: directory
+        inputs:
+          operation: mkdir
+          path: cover
+          createDirs: true
+
+      build-cli:
+        description: Build the er CLI binary into dist/er(.exe on Windows)
+        explicit: true
+        dependsOn:
+          - ensure-dist-dir
+        provider: exec
+        inputs:
+          command: go
+          args:
+            expr: '["build", "-ldflags", _.ldflags, "-o", _.binaryPath, "./cmd/er"]'
+          echo: true
+
+      build:
+        description: Compile all Go packages and build dist/er
+        explicit: true
+        dependsOn:
+          - build-cli
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - build
+            - ./...
+          echo: true
+
+      api-server:
+        description: Build and run the API server with the smoke configuration
+        explicit: true
+        dependsOn:
+          - build-cli
+        provider: exec
+        inputs:
+          command:
+            rslvr: binaryPath
+          args:
+            - run
+            - server
+            - -c
+            - scripts/smoke-config.yaml
+          echo: true
+
+      test:
+        description: Run unit tests with race detection and test shuffling enabled
+        explicit: true
+        provider: exec
+        inputs:
+          env:
+            CGO_ENABLED: "1"
+          command: go
+          args:
+            - test
+            - -race
+            - -shuffle=on
+            - -count=1
+            - -timeout
+            - 20m
+            - ./...
+          echo: true
+
+      test-cover:
+        description: Run unit tests with race detection and atomic coverage output
+        explicit: true
+        dependsOn:
+          - ensure-cover-dir
+        provider: exec
+        inputs:
+          env:
+            CGO_ENABLED: "1"
+          command: go
+          args:
+            - test
+            - -race
+            - -shuffle=on
+            - -count=1
+            - -timeout
+            - 20m
+            - -coverprofile=cover/cover.out
+            - -covermode=atomic
+            - ./...
+          echo: true
+
+      test-e2e:
+        description: Run end-to-end tests in ./test
+        explicit: true
+        provider: exec
+        inputs:
+          env:
+            INTEGRATION_TEST: "TRUE"
+          command: go
+          args:
+            - test
+            - -timeout
+            - 20m
+            - -failfast
+            - -count=1
+            - ./test
+          echo: true
+
+      format:
+        description: Format Go source files with gofmt -s -w
+        explicit: true
+        provider: exec
+        inputs:
+          command: gofmt
+          args:
+            - -s
+            - -w
+            - .
+          echo: true
+
+      format-check:
+        description: Verify Go source files are formatted with gofmt -s
+        explicit: true
+        provider: exec
+        inputs:
+          command: |
+            set -e
+            unformatted="$(gofmt -s -l .)"
+            if [ -n "$unformatted" ]; then
+              printf '%s\n' "$unformatted"
+              echo "Run 'gofmt -s -w .' to format the listed files." >&2
+              exit 1
+            fi
+
+      lint:
+        description: Run golangci-lint across the module
+        explicit: true
+        provider: exec
+        inputs:
+          command: golangci-lint
+          args:
+            - run
+            - ./...
+          echo: true
+
+      lint-fix:
+        description: Run golangci-lint with auto-fix across the module
+        explicit: true
+        provider: exec
+        inputs:
+          command: golangci-lint
+          args:
+            - run
+            - --fix
+            - ./...
+          echo: true
+
+      vet:
+        description: Run go vet across the module
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - vet
+            - ./...
+          echo: true
+
+      mod-tidy:
+        description: Tidy Go module dependencies
+        explicit: true
+        internal: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - mod
+            - tidy
+          echo: true
+
+      mod:
+        description: Tidy and verify Go module dependencies
+        explicit: true
+        dependsOn:
+          - mod-tidy
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - mod
+            - verify
+          echo: true
+
+      vuln:
+        description: Run govulncheck vulnerability scan across the module
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - run
+            - golang.org/x/vuln/cmd/govulncheck@latest
+            - ./...
+          echo: true
+
+      security-scan:
+        description: Run gosec security scanner across the module
+        explicit: true
+        provider: exec
+        inputs:
+          command: gosec
+          args:
+            - ./...
+          echo: true
+
+      bench:
+        description: Run Go benchmarks with memory allocation stats
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - test
+            - "-run=^$"
+            - "-bench=."
+            - -benchmem
+            - -count=1
+            - ./...
+          echo: true
+
+      docs:
+        description: Generate standard Markdown CLI documentation into docs/event-reactor
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - run
+            - ./cmd/gen-docs
+            - --standard
+            - --doc-path
+            - docs/event-reactor
+          echo: true
+
+      docs-custom:
+        description: Generate Hugo CLI documentation into docs/event-reactor-custom
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - run
+            - ./cmd/gen-docs
+            - --custom
+            - --doc-path
+            - docs/event-reactor-custom
+          echo: true
+
+      docs-check:
+        description: Verify the CLI documentation generator runs cleanly
+        explicit: true
+        provider: exec
+        inputs:
+          command: go
+          args:
+            - run
+            - ./cmd/gen-docs
+            - --standard
+            - --doc-path
+            - .scafctl/gen-docs-check
+          echo: true
+
+      docs-serve:
+        description: Serve the Hugo documentation site locally
+        explicit: true
+        provider: exec
+        inputs:
+          command: hugo
+          args:
+            - server
+            - --buildDrafts
+            - --disableFastRender
+          echo: true
+
+      docs-build:
+        description: Build the Hugo documentation site into public/
+        explicit: true
+        provider: exec
+        inputs:
+          command: hugo
+          args:
+            - --minify
+          echo: true
+
+      release-check:
+        description: Validate the GoReleaser configuration
+        explicit: true
+        provider: exec
+        inputs:
+          command: goreleaser
+          args:
+            - check
+          echo: true
+
+      release-local:
+        description: Dry-run a local GoReleaser snapshot build without publishing
+        explicit: true
+        provider: exec
+        inputs:
+          command: goreleaser
+          args:
+            - release
+            - --snapshot
+            - --clean
+            - "--skip=sign,sbom,publish"
+          echo: true
+
+      clean-dist:
+        description: Remove dist build artifact directory
+        explicit: true
+        internal: true
+        when:
+          expr: 'filepath.exists("dist")'
+        provider: directory
+        inputs:
+          operation: rmdir
+          path: dist
+          force: true
+
+      clean-cover:
+        description: Remove cover output directory
+        explicit: true
+        internal: true
+        when:
+          expr: 'filepath.exists("cover")'
+        provider: directory
+        inputs:
+          operation: rmdir
+          path: cover
+          force: true
+
+      clean-coverage-file:
+        description: Remove root coverage.out file
+        explicit: true
+        internal: true
+        when:
+          expr: 'filepath.exists("coverage.out")'
+        provider: file
+        inputs:
+          operation: delete
+          path: coverage.out
+
+      clean-docs-check:
+        description: Remove temporary generated docs check directory
+        explicit: true
+        internal: true
+        when:
+          expr: 'filepath.exists(".scafctl/gen-docs-check")'
+        provider: directory
+        inputs:
+          operation: rmdir
+          path: .scafctl/gen-docs-check
+          force: true
+
+      clean:
+        description: Remove local build, coverage, and docs check artifacts
+        explicit: true
+        dependsOn:
+          - clean-dist
+          - clean-cover
+          - clean-coverage-file
+          - clean-docs-check
+        provider: message
+        inputs:
+          type: success
+          message: "Cleaned build and coverage artifacts."
+
+      ci:
+        description: Full local CI pipeline (format-check, lint, test, and build)
+        explicit: true
+        dependsOn:
+          - format-check
+          - lint
+          - test
+          - build
+        provider: message
+        inputs:
+          type: success
+          message: "CI checks passed (format-check, lint, test, build)."

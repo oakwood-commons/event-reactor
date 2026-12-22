@@ -8,4 +8,4 @@ applyTo: "**/*.go"
 - Use `docs/` for storing documentation and examples
 - Always create documentation and examples for new features, reactors, and commands
 - Always update documentation and examples when features, reactors, or commands change
-- Generate CLI docs with `task docs`
+- Generate CLI docs with `scafctl run action docs`

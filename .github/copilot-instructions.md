@@ -1,8 +1,12 @@
 # event-reactor - AI Agent Instructions
 
+<!-- copilot-review:start -->
+For pull request code review, follow the review contract in [`REVIEW.md`](../REVIEW.md) at the repo root. It is the single source of truth; do not duplicate it here.
+<!-- copilot-review:end -->
+
 ## Overview
 
-Go-based event-driven automation engine. Listens for events (HTTP push, CloudEvents, webhooks), matches them with CEL expressions, and dispatches reactions via pluggable providers (echo, http, exec, log). Supports named auth handlers for outbound token injection, Go template rendering, config hot-reload, rate limiting, and circuit breaking.
+Go-based event-driven automation engine. Listens for events (HTTP push, CloudEvents, webhooks), matches them with CEL expressions, and dispatches reactions via pluggable providers (echo, http, exec, log). Supports named auth handlers for outbound token injection, Go template rendering, config hot-reload, rate limiting, and circuit breaking. See [`AGENTS.md`](../AGENTS.md) for repository commands, package layout, and invariants.
 
 **Repository**: [oakwood-commons/event-reactor](https://github.com/oakwood-commons/event-reactor)
 
@@ -11,6 +15,7 @@ Go-based event-driven automation engine. Listens for events (HTTP push, CloudEve
 ```
 event-reactor (this repo)
   cmd/er/                    -- CLI entry point
+  cmd/gen-docs/              -- CLI Markdown documentation generator
   pkg/adapter/               -- event fan-out: listener -> matcher -> reactor
   pkg/api/                   -- HTTP API server (Gin): /events, /cloudevents, /webhook/:source
   pkg/auth/                  -- auth handler registry and token generation
@@ -93,30 +98,34 @@ Server config loaded from YAML via `pkg/config/`:
 
 ## Build & Test Commands
 
-```bash
-# Build
-task build
+~~~bash
+# Build packages and dist/er
+scafctl run action build
 
 # Run server
 dist/er run server --config config.yaml
 
 # Test
-task test                        # Run all unit tests
-task coverage                    # Coverage report
+scafctl run action test          # Run unit tests with -race and -shuffle=on
+scafctl run action test-cover    # Generate atomic coverage in cover/cover.out
+scafctl run action test-e2e      # Run end-to-end smoke tests
 
 # Smoke test (starts server, sends events, validates responses)
 pwsh scripts/helper.ps1
 
-# Lint & vet
-task lint
-task vet
-```
+# Format, lint, vet & full local CI gate
+scafctl run action format-check
+scafctl run action lint
+scafctl run action lint-fix
+scafctl run action vet
+scafctl run action ci
+~~~
 
 ## Security Scanning
 
-```bash
-task vuln
-```
+~~~bash
+scafctl run action vuln
+~~~
 
 ## Critical Rules
 

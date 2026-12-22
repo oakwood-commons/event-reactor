@@ -8,6 +8,7 @@
 *.out
 *.test
 coverage.html
+/cover/
 /.cover/
 **/got.json
 **/want.json
@@ -27,8 +28,8 @@ coverage.html
 /public/
 /resources/_gen/
 
-# Generated CLI reference (produced on demand via `task docs`; the curated
-# reference lives in docs/cli.md)
+# Generated CLI reference (produced on demand via `scafctl run action docs`;
+# the curated reference lives in docs/cli.md)
 /docs/event-reactor/
 /docs/event-reactor-custom/
 
@@ -45,4 +46,5 @@ Desktop.ini
 
 # Misc
 Dockerfile.local
-.task/
+/.scafctl/
+/.scafctl-tmp/

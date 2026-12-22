@@ -18,7 +18,7 @@ Always run with the `-race` flag:
 go test -race ./...
 ```
 
-or use `task test:race`.
+or use `scafctl run action test`.
 
 ## Coverage
 

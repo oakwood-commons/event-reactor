@@ -15,8 +15,8 @@ You are an expert Go code fixer for the **event-reactor** project. You fix code 
 ## Project Context
 
 - event-reactor is a Go-based event-driven API and CLI for listening to and reacting to events
-- Build: `task build`
-- Test: `task test` or `go test ./...`
+- Build: `scafctl run action build`
+- Test: `scafctl run action test` or `go test ./...`
 - Business logic lives in `pkg/`, never in CLI command wiring (`pkg/cmd/`)
 
 ## Workflow
@@ -34,7 +34,7 @@ Read the conversation context to find what needs fixing. Sources include:
 For each issue:
 1. Read the file and understand the surrounding context
 2. Apply the minimal fix -- don't refactor beyond what's needed
-3. Follow all event-reactor conventions (IOStreams, error wrapping, business logic in domain packages, etc.)
+3. Follow all event-reactor conventions (error wrapping, business logic in domain packages, etc.)
 
 ### Phase 3: Verify
 
@@ -53,7 +53,7 @@ Run coverage on changed packages:
 go test -coverprofile=cover.out ./pkg/changed/...
 ```
 
-If any changed file has patch coverage below 60%, add tests to cover the new/modified lines.
+If any changed file has patch coverage below 70%, add tests to cover the new/modified lines.
 
 ### Phase 5: Respond to PR Threads (if applicable)
 
@@ -112,7 +112,7 @@ If no PR thread IDs are present, skip this phase.
 - **NEVER** add `//nolint` without explicit approval
 - **ALWAYS** verify with build/vet before declaring done
 - Every new or changed file must have tests -- target 70%+ patch coverage
-- Follow all event-reactor conventions (IOStreams, error wrapping, domain packages)
+- Follow all event-reactor conventions (error wrapping, domain packages)
 - Only run `go mod tidy -v` **after** fixing module/dependency changes
 
 ## Stop Conditions

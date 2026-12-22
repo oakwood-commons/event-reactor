@@ -56,7 +56,7 @@ docker run --rm -p 8080:8080 \
 Or with a locally built binary:
 
 ```bash
-task build
+scafctl run action build
 dist/er run server --config config.yaml
 ```
 

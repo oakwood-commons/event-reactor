@@ -21,11 +21,11 @@ When invoked directly (not via a prompt), run this procedure:
 7. Self-review: re-read the diff and ask "what did I miss?"
 
 ## event-reactor-Specific Checks
-- **Terminal output**: Must use `IOStreams` from `pkg/cli/`, not bare `fmt.Fprintf` to stdout
+- **CLI output**: Use Cobra `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` for command output
 - **Business logic placement**: Must be in `pkg/`, never in CLI command wiring (`pkg/cmd/`)
 - **Constants**: No magic strings or numbers -- use constants
 - **Error wrapping**: `fmt.Errorf("context: %w", err)` with descriptive context
-- **CEL expressions**: Use `pkg/cel/` for event matching
+- **CEL expressions**: Use `pkg/matcher/` for event matching
 - **Tests**: Must include tests for new features
 
 ## Known Pitfalls
@@ -44,30 +44,30 @@ Check for these explicitly -- each represents a common Go bug pattern.
 
 ## Review Priorities
 
-### CRITICAL — Security
+### CRITICAL -- Security
 - Command injection: Unvalidated input in `os/exec` or `shellexec`
 - Path traversal: User-controlled file paths without validation
 - Race conditions: Shared state without synchronization
 - Hardcoded secrets: API keys, passwords in source
 - Insecure TLS: `InsecureSkipVerify: true`
 
-### CRITICAL — Error Handling
+### CRITICAL -- Error Handling
 - Ignored errors: Using `_` to discard errors
 - Missing error wrapping: `return err` without `fmt.Errorf("context: %w", err)`
 - Panic for recoverable errors: Use error returns instead
 
-### HIGH — Concurrency
+### HIGH -- Concurrency
 - Goroutine leaks: No cancellation mechanism (use `context.Context`)
 - Missing sync primitives for shared state
 - Unbuffered channel deadlock
 
-### HIGH — Code Quality
+### HIGH -- Code Quality
 - Large functions: Over 50 lines
 - Deep nesting: More than 4 levels
 - Non-idiomatic: `if/else` instead of early return
 - Package-level mutable state
 
-### MEDIUM — Performance
+### MEDIUM -- Performance
 - String concatenation in loops: Use `strings.Builder`
 - Missing slice pre-allocation: `make([]T, 0, cap)`
 
@@ -75,7 +75,7 @@ Check for these explicitly -- each represents a common Go bug pattern.
 
 ```bash
 go vet ./...
-task lint
+scafctl run action lint
 go build -race ./...
 go test -race ./...
 ```
@@ -90,7 +90,7 @@ go test -race ./...
 
 For each finding:
 ```
-[SEVERITY] file.go:line — description
+[SEVERITY] file.go:line -- description
   Suggestion: fix recommendation
 ```
 

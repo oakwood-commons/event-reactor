@@ -1,11 +1,15 @@
 # Ignore build artifacts and dev files
 dist/
+cover/
+.scafctl/
+.scafctl-tmp/
+public/
 _legacy/
 .git/
 .github/
 *.md
 !README.md
-Taskfile.yaml
+actions.yaml
 Makefile
 helper.ps1
 hack/

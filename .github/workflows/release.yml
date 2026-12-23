@@ -75,7 +75,7 @@ jobs:
         with:
           # Pin to the last v2 before 2.6.0, which defaults to Sigstore bundles
           # and breaks sign-blob's --output-signature/--output-certificate flow.
-          cosign-release: "v3.1.6"
+          cosign-release: "v2.5.3"
 
       - name: Install Syft
         uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
